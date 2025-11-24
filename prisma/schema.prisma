@@ -1,0 +1,133 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  USER
+}
+
+enum OrderStatus {
+  PENDING
+  MERCHANDISE_RECEIVED
+  CUSTOMER_NOTIFIED
+}
+
+enum NotificationMethod {
+  CALL
+  WHATSAPP
+}
+
+enum MessageStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  username      String    @unique
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  role          UserRole  @default(USER)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  
+  createdOrders    Order[]           @relation("OrderCreator")
+  modifiedOrders   OrderHistory[]    @relation("OrderModifier")
+  statusChanges    OrderStatusHistory[]
+  
+  @@map("users")
+}
+
+model Order {
+  id               String    @id @default(cuid())
+  customerPhone    String    @map("customer_phone")
+  customerName     String?   @map("customer_name")
+  supplier         String
+  productReference String    @map("product_reference")
+  quantity         Decimal   @db.Decimal(10, 2)
+  price            Decimal   @db.Decimal(10, 2)
+  status           OrderStatus @default(PENDING)
+  observations     String?   @db.Text
+  createdById      String    @map("created_by_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  
+  createdBy        User      @relation("OrderCreator", fields: [createdById], references: [id])
+  history          OrderHistory[]
+  statusHistory    OrderStatusHistory[]
+  whatsappMessages WhatsAppMessage[]
+  
+  @@index([customerPhone])
+  @@index([supplier])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderHistory {
+  id          String   @id @default(cuid())
+  orderId     String   @map("order_id")
+  userId      String   @map("user_id")
+  actionType  String   @map("action_type")
+  fieldName   String?  @map("field_name")
+  oldValue    String?  @map("old_value") @db.Text
+  newValue    String?  @map("new_value") @db.Text
+  timestamp   DateTime @default(now())
+  ipAddress   String?  @map("ip_address")
+  
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user        User     @relation("OrderModifier", fields: [userId], references: [id])
+  
+  @@index([orderId])
+  @@index([userId])
+  @@index([timestamp])
+  @@map("order_history")
+}
+
+model OrderStatusHistory {
+  id                String          @id @default(cuid())
+  orderId           String          @map("order_id")
+  userId            String          @map("user_id")
+  oldStatus         OrderStatus?    @map("old_status")
+  newStatus         OrderStatus     @map("new_status")
+  notificationMethod NotificationMethod? @map("notification_method")
+  timestamp         DateTime        @default(now())
+  
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user              User            @relation(fields: [userId], references: [id])
+  
+  @@index([orderId])
+  @@index([timestamp])
+  @@map("order_status_history")
+}
+
+model WhatsAppMessage {
+  id          String    @id @default(cuid())
+  orderId     String    @map("order_id")
+  phoneNumber String    @map("phone_number")
+  message     String    @db.Text
+  status      MessageStatus @default(PENDING)
+  sentAt      DateTime? @map("sent_at")
+  deliveredAt DateTime? @map("delivered_at")
+  errorMessage String?  @map("error_message") @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+  
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  
+  @@index([orderId])
+  @@index([phoneNumber])
+  @@index([status])
+  @@map("whatsapp_messages")
+}
+
